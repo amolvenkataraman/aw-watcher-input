@@ -9,9 +9,19 @@ import click
 from aw_core import Event
 from aw_watcher_afk.listeners import KeyboardListener, MouseListener
 
-from aw_watcher_input.config import load_config
+from aw_watcher_input.config import load_config, parse_duration
 
 logger = logging.getLogger(__name__)
+
+
+class Duration(click.ParamType):
+    name = "duration"
+
+    def convert(self, value, param, ctx):
+        try:
+            return parse_duration(value)
+        except ValueError as e:
+            self.fail(str(e), param, ctx)
 
 
 @click.command()
@@ -23,16 +33,18 @@ logger = logging.getLogger(__name__)
 @click.option(
     "--poll-time",
     default=None,
-    type=click.FloatRange(min=0, min_open=True),
-    help="Seconds between events. Defaults to poll_time in the config file (5).",
+    type=Duration(),
+    help="Time between events, e.g. 5, 30s, 2m or 1h. Defaults to poll_time in the config file (5).",
 )
 def main(
     testing: bool, host: Optional[str], port: Optional[int], poll_time: Optional[float]
 ):
     logging.basicConfig(level=logging.INFO)
     if poll_time is None:
-        poll_time = float(load_config(testing)["poll_time"])
-    # FloatRange lets nan and inf through, and the config value is unchecked
+        try:
+            poll_time = parse_duration(load_config(testing)["poll_time"])
+        except ValueError as err:
+            raise click.BadParameter(f"poll_time in the config file: {err}")
     if not math.isfinite(poll_time) or poll_time <= 0:
         raise click.BadParameter("poll_time must be a finite number greater than 0")
     logger.info("Starting watcher...")
